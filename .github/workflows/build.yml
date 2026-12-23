@@ -1,9 +1,12 @@
-name: Build Game
+name: Build Windows game
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+env:
+  GAME: TrboPoly    # Yep... i dont wanna hear disney about wreck it ralph.
 
 jobs:
   windows:
@@ -19,14 +22,14 @@ jobs:
         run: |
           mkdir -p out/classes out/input
           javac --release 17 -d out/classes src/*.java
-          jar --create --file out/input/TurboPoly.jar --main-class Main -C out/classes .
+          jar --create --file "out/input/$GAME.jar" --main-class Main -C out/classes .
       - name: Test
         shell: bash
-        run: java -Djava.awt.headless=true -jar out/input/TrboPoly.jar --selftest
-      - name: Make TrboPoly.exe (Java included)
+        run: java -Djava.awt.headless=true -jar "out/input/$GAME.jar" --selftest
+      - name: Make the exe (Java included)
         shell: bash
-        run: jpackage --type app-image --name TrboPoly --input out/input --main-jar TrboPoly.jar --dest dist
+        run: jpackage --type app-image --name "$GAME" --input out/input --main-jar "$GAME.jar" --dest dist
       - uses: actions/upload-artifact@v7
         with:
-          name: TrboPoly-windows
+          name: ${{ env.GAME }}-windows
           path: dist/
