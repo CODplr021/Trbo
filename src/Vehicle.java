@@ -30,7 +30,7 @@ public final class Vehicle {
             case SPORT -> new double[] {1.05, 1.15, 1.05};
             default -> new double[] {1.00, 1.00, 1.00};
         };
-        top = (36 + 34 * tier) * f[0];
+        top = 36 + 34 * tier;            // every pricier vehicle is faster than the last
         accel = (13 + 13 * tier) * f[1];
         grip = (1.75 + 0.55 * tier) * f[2];
         price = index == 0 ? 0 : (int) (Math.round((60 + 38 * index + 1.6 * index * index) / 10.0) * 10);
