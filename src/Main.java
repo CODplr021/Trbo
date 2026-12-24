@@ -20,7 +20,7 @@ public final class Main extends JPanel {
     Race race;
     int browse;
     double clock, camYaw, messageTime;
-    String message = "";
+    String message = "", rankNews = "";
     private final Set<Integer> keys = new HashSet<>();
     private final Mesh coinMesh = coinMesh(), stage = stageMesh();
     private final Track[] cache = new Track[Track.NAMES.length];
@@ -55,7 +55,7 @@ public final class Main extends JPanel {
     }
 
     void startRace() {
-        race = new Race(track, Vehicle.ALL.get(save.selected), System.nanoTime());
+        race = new Race(track, Vehicle.ALL.get(save.selected), System.nanoTime(), Rank.of(save.points));
         camYaw = race.player.yaw;
         screen = Screen.RACE;
     }
@@ -132,6 +132,11 @@ public final class Main extends JPanel {
         camYaw += diff * Math.min(1, dt * 6);
         if (race.finished) {
             save.coins += race.reward;
+            Rank before = Rank.of(save.points);
+            save.points = Math.max(0, save.points + Rank.pointsFor(race.player.place));
+            Rank after = Rank.of(save.points);
+            rankNews = after == before ? "Rank: " + after.title()
+                    : (after.ordinal() > before.ordinal() ? "RANK UP!  " : "Rank down:  ") + after.title();
             double b = save.best[track.id];
             if (b == 0 || race.player.finishTime < b) save.best[track.id] = race.player.finishTime;
             save.write();
@@ -154,8 +159,11 @@ public final class Main extends JPanel {
             case GARAGE -> garageHud(g);
             case RACE -> raceHud(g);
             case PAUSE -> { raceHud(g); panel(g, "PAUSED", "ESC resume    R restart    Q garage (coins from this race are lost)"); }
-            case RESULT -> panel(g, place(race.player.place) + " PLACE!  +" + race.reward + " coins",
-                    "Time " + time(race.player.finishTime) + "    ENTER garage    R race again");
+            case RESULT -> {
+                panel(g, place(race.player.place) + " PLACE!  +" + race.reward + " coins",
+                        "Time " + time(race.player.finishTime) + "    ENTER garage    R race again");
+                text(g, rankNews, W / 2, 320, 18, new Color(Rank.of(save.points).colour), true);
+            }
         }
         g.dispose();
     }
@@ -224,7 +232,12 @@ public final class Main extends JPanel {
     private void garageHud(Graphics2D g) {
         Vehicle v = Vehicle.ALL.get(browse);
         boolean owned = save.owned.contains(browse);
-        text(g, "TURBO POLY", 30, 52, 38, Color.WHITE, false);
+        text(g, "TRBO POLY", 30, 52, 38, Color.WHITE, false);
+        Rank rank = Rank.of(save.points);
+        text(g, rank.title(), 30, 82, 24, new Color(rank.colour), false);
+        String next = rank == Rank.CHAMPION ? "Top rank!"
+                : save.points + " / " + Rank.values()[rank.ordinal() + 1].points + " to " + Rank.values()[rank.ordinal() + 1].title();
+        text(g, next, 30, 102, 14, SOFT, false);
         text(g, "Coins: " + save.coins, W - 220, 48, 26, GOLD, false);
         text(g, "Owned " + save.owned.size() + "/" + Vehicle.ALL.size(), W - 220, 76, 16, SOFT, false);
         text(g, "<", 180, 300, 60, Color.WHITE, true);
@@ -290,7 +303,7 @@ public final class Main extends JPanel {
     }
 
     private static String place(int p) {
-        return p + (p == 1 ? "st" : p == 2 ? "nd" : p == 3 ? "rd" : "th");
+        return p + (p % 100 / 10 == 1 ? "th" : p % 10 == 1 ? "st" : p % 10 == 2 ? "nd" : p % 10 == 3 ? "rd" : "th");
     }
 
     private static String time(double t) {
@@ -315,7 +328,7 @@ public final class Main extends JPanel {
         SwingUtilities.invokeLater(() -> {
             Save save = new Save(Path.of(System.getProperty("user.home"), ".turbopoly.properties"));
             Main game = new Main(save, Sound.start());
-            JFrame f = new JFrame("Turbo Poly");
+            JFrame f = new JFrame("Trbo Poly");
             f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             f.add(game);
             f.pack();
