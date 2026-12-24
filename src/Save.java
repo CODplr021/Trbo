@@ -5,7 +5,7 @@ import java.util.*;
 /** Coins, owned vehicles and best times, kept in a small file in the user's home folder. */
 public final class Save {
     private final Path file;
-    int coins, selected, track;
+    int coins, selected, track, points;
     final Set<Integer> owned = new TreeSet<>(List.of(0));
     final double[] best = new double[Track.NAMES.length];
 
@@ -15,6 +15,7 @@ public final class Save {
         try (InputStream in = Files.newInputStream(file)) {
             p.load(in);
             coins = Math.max(0, Integer.parseInt(p.getProperty("coins", "0")));
+            points = Math.max(0, Integer.parseInt(p.getProperty("points", "0")));
             for (String s : p.getProperty("owned", "0").split(",")) {
                 int i = Integer.parseInt(s.trim());
                 if (i >= 0 && i < Vehicle.ALL.size()) owned.add(i);
@@ -42,6 +43,7 @@ public final class Save {
     void write() {
         Properties p = new Properties();
         p.setProperty("coins", "" + coins);
+        p.setProperty("points", "" + points);
         p.setProperty("selected", "" + selected);
         p.setProperty("track", "" + track);
         StringJoiner j = new StringJoiner(",");
