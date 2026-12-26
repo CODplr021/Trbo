@@ -53,17 +53,24 @@ public final class Renderer {
         draw(m, 0, 0, 0, 0, 0);
     }
 
-    /** Draw a mesh rolled around z, turned around y, then moved to (x,y,z). */
     void draw(Mesh m, double x, double y, double z, double yaw, double roll) {
+        draw(m, x, y, z, yaw, roll, 0, 0);
+    }
+
+    /** Pitch nose-up about the ground at pivotZ, roll, turn, then move to (x,y,z). */
+    void draw(Mesh m, double x, double y, double z, double yaw, double roll, double pitch, double pivotZ) {
+        double sw = Math.sin(pitch), cw = Math.cos(pitch);
         double s = Math.sin(yaw), c = Math.cos(yaw), sr = Math.sin(roll), cr = Math.cos(roll);
         double[] wx = new double[3], wy = new double[3], wz = new double[3];
         float[][] cam = new float[3][3];
         for (int t = 0; t < m.count; t++) {
             for (int i = 0; i < 3; i++) {
                 int o = t * 9 + i * 3;
-                double px = m.v[o] * cr - m.v[o + 1] * sr;
-                double py = m.v[o] * sr + m.v[o + 1] * cr;
-                double pz = m.v[o + 2];
+                double dzp = m.v[o + 2] - pivotZ;
+                double up = m.v[o + 1] * cw + dzp * sw;
+                double px = m.v[o] * cr - up * sr;
+                double py = m.v[o] * sr + up * cr;
+                double pz = pivotZ + dzp * cw - m.v[o + 1] * sw;
                 wx[i] = px * c + pz * s + x;
                 wy[i] = py + y;
                 wz[i] = -px * s + pz * c + z;
