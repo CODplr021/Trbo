@@ -24,6 +24,24 @@ public final class Mesh {
         tri(a, c, d, rgb);
     }
 
+    /** A crumpled copy. Corners that touch move together, so no gaps open up. Wheels are left alone. */
+    Mesh dented(int level) {
+        Mesh m = new Mesh();
+        m.v = Arrays.copyOf(v, count * 9);
+        m.color = Arrays.copyOf(color, count);
+        m.count = count;
+        for (int t = 0; t < count; t++) {
+            if (color[t] == 0x181818 || color[t] == 0xc9ced6) continue;
+            for (int i = t * 9; i < t * 9 + 9; i += 3) {
+                int seed = Objects.hash(Math.round(v[i] * 100), Math.round(v[i + 1] * 100), Math.round(v[i + 2] * 100));
+                Random rnd = new Random(seed * 2654435761L);
+                for (int k = 0; k < 3; k++) m.v[i + k] += (rnd.nextFloat() - 0.5f) * 0.07f * level;
+            }
+            if (Math.floorMod(t * 31, 12) < level) m.color[t] = Renderer.mix(color[t], 0x303030, 0.55f);
+        }
+        return m;
+    }
+
     static float[] p(double x, double y, double z) {
         return new float[] {(float) x, (float) y, (float) z};
     }
