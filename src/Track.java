@@ -40,6 +40,8 @@ public final class Track {
     final List<Mesh> chunks = new ArrayList<>();
     final List<double[]> chunkCentres = new ArrayList<>();
     final List<double[]> coins = new ArrayList<>();
+    /** Things you can crash into: {x, z, radius}. */
+    final List<double[]> solids = new ArrayList<>();
 
     Track(int id) {
         this.id = id;
@@ -113,7 +115,7 @@ public final class Track {
                     m.quad(side(i, -0.15, 0.03), side(i, 0.15, 0.03), side(i + 1, 0.15, 0.03), side(i + 1, -0.15, 0.03), 0xdddddd);
                 if (i % 3 == 0) {
                     for (int s = -1; s <= 1; s += 2) {
-                        float[] q = side(i, s * (w + 8 + rnd.nextDouble() * 22), 0);
+                        float[] q = side(i, s * (w + 4 + rnd.nextDouble() * 14), 0);
                         if (clearOfRoad(q[0], q[2])) scenery(m, q[0], q[2], rnd, t[5]);
                     }
                 }
@@ -122,6 +124,7 @@ public final class Track {
                 for (int s = -1; s <= 1; s += 2) {
                     float[] q = side(0, s * (HALF_WIDTH + 1.8), 0);
                     m.box(q[0], 3.5, q[2], 0.8, 7, 0.8, 0x333333);
+                    solids.add(new double[] {q[0], q[2], 0.5});
                 }
                 for (int c = 0; c < 20; c++) {
                     double a = -9.8 + c * 0.98;
@@ -145,6 +148,14 @@ public final class Track {
 
     private void scenery(Mesh m, double px, double pz, Random rnd, int colour) {
         double s = 0.7 + rnd.nextDouble();
+        double solid = switch (SCENERY[id]) {
+            case 1 -> 2.4 * s;          // mesa
+            case 3 -> 1.9;              // tower
+            case 5 -> 2.0 * s;          // rock
+            case 4 -> 0.4 * s;          // palm trunk
+            default -> 0.7 * s;         // tree
+        };
+        solids.add(new double[] {px, pz, solid});
         switch (SCENERY[id]) {
             case 1 -> {   // mesas
                 m.wedge(px, 0, pz, 5 * s, 3.5 * s, 6 * s, 5 * s, 3.5 * s, 0, colour);
