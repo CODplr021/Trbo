@@ -22,7 +22,7 @@ public final class Main extends JPanel {
     double clock, camYaw, messageTime;
     String message = "", rankNews = "";
     private final Set<Integer> keys = new HashSet<>();
-    private final Mesh coinMesh = coinMesh(), stage = stageMesh();
+    private final Mesh coinMesh = coinMesh(), stage = stageMesh(), smokeMesh = smokeMesh();
     private final Track[] cache = new Track[Track.NAMES.length];
 
     Main(Save save, Sound sound) {
@@ -55,7 +55,7 @@ public final class Main extends JPanel {
     }
 
     void startRace() {
-        race = new Race(track, Vehicle.ALL.get(save.selected), System.nanoTime(), Rank.of(save.points));
+        race = new Race(track, Vehicle.ALL.get(save.selected), System.nanoTime(), Rank.of(save.points), save.laps);
         camYaw = race.player.yaw;
         screen = Screen.RACE;
     }
@@ -71,6 +71,10 @@ public final class Main extends JPanel {
                     int step = k == KeyEvent.VK_UP || k == KeyEvent.VK_W ? 1 : Track.NAMES.length - 1;
                     save.track = (save.track + step) % Track.NAMES.length;
                     track = track(save.track);
+                    save.write();
+                }
+                if (k == KeyEvent.VK_L) {
+                    save.laps = Race.LAP_CHOICES[(save.lapIndex() + 1) % Race.LAP_CHOICES.length];
                     save.write();
                 }
                 if (k == KeyEvent.VK_ENTER) {
@@ -114,20 +118,25 @@ public final class Main extends JPanel {
     void tick(double dt) {
         clock += dt;
         messageTime -= dt;
+        updateSound();
         if (screen == Screen.RACE) {
             double steer = (down(KeyEvent.VK_RIGHT, KeyEvent.VK_D) ? 1 : 0) - (down(KeyEvent.VK_LEFT, KeyEvent.VK_A) ? 1 : 0);
-            step(dt, steer, down(KeyEvent.VK_UP, KeyEvent.VK_W), down(KeyEvent.VK_DOWN, KeyEvent.VK_S),
-                 down(KeyEvent.VK_SPACE, KeyEvent.VK_SHIFT));
-        }
-        if (sound != null) {
-            sound.engine = screen == Screen.RACE;
-            if (race != null) sound.revs = Math.min(1, Math.abs(race.player.speed) / race.player.v.top);
+            // small equal slices keep movement and bumps smooth, even if a frame is late
+            int slices = Math.max(1, (int) Math.ceil(dt * 120));
+            for (int i = 0; i < slices && screen == Screen.RACE; i++)
+                step(dt / slices, steer, down(KeyEvent.VK_UP, KeyEvent.VK_W), down(KeyEvent.VK_DOWN, KeyEvent.VK_S),
+                     keys.contains(KeyEvent.VK_SPACE));
         }
     }
 
-    void step(double dt, double steer, boolean gas, boolean brake, boolean boost) {
-        race.update(dt, steer, gas, brake, boost);
-        if (race.coinsThisFrame > 0 && sound != null) sound.coin();
+    private void updateSound() {
+        if (sound == null) return;
+        sound.engine = screen == Screen.RACE;
+        if (race != null) sound.revs = Math.min(1.2, Math.abs(race.player.speed) / race.player.v.top);
+    }
+
+    void step(double dt, double steer, boolean gas, boolean brake, boolean wheelie) {
+        race.update(dt, steer, gas, brake, wheelie);
         double diff = Math.atan2(Math.sin(race.player.yaw - camYaw), Math.cos(race.player.yaw - camYaw));
         camYaw += diff * Math.min(1, dt * 6);
         if (race.finished) {
@@ -137,8 +146,8 @@ public final class Main extends JPanel {
             Rank after = Rank.of(save.points);
             rankNews = after == before ? "Rank: " + after.title()
                     : (after.ordinal() > before.ordinal() ? "RANK UP!  " : "Rank down:  ") + after.title();
-            double b = save.best[track.id];
-            if (b == 0 || race.player.finishTime < b) save.best[track.id] = race.player.finishTime;
+            double b = save.best[track.id][save.lapIndex()];
+            if (b == 0 || race.player.finishTime < b) save.best[track.id][save.lapIndex()] = race.player.finishTime;
             save.write();
             screen = Screen.RESULT;
         }
@@ -178,7 +187,7 @@ public final class Main extends JPanel {
 
     private void renderWorld() {
         Race.Car p = race.player;
-        double dist = 8.5 + (race.boosting ? 1.5 : 0);
+        double dist = 8.5;
         r.camera(p.x - Math.sin(camYaw) * dist, 3.9, p.z - Math.cos(camYaw) * dist, camYaw, -0.24);
         r.clear(track.skyTop, track.skyBottom);
         r.draw(track.ground);
@@ -190,20 +199,28 @@ public final class Main extends JPanel {
         for (int i = 0; i < track.coins.size(); i++) {
             double[] c = track.coins.get(i);
             if (!race.taken[i] && Math.hypot(c[0] - p.x, c[1] - p.z) < 220)
-                r.draw(coinMesh, c[0], 1.0, c[1], clock * 3 + i, 0);
+                r.draw(coinMesh, c[0], 1.0, c[1], camYaw, 0);
         }
-        for (Race.Car c : race.cars) r.draw(c.mesh, c.x, 0, c.z, c.yaw, c.lean);
+        for (Race.Car c : race.cars) r.draw(c.look(), c.x, 0, c.z, c.yaw, c.lean, c.wheelie, -0.9);
+        for (Race.Car c : race.cars)
+            if (c.damage > 0.6)                  // a little smoke from battered engines
+                for (int i = 0; i < 3; i++) {
+                    double t = (clock * 1.3 + i / 3.0) % 1;
+                    r.draw(smokeMesh, c.x + Math.sin(c.yaw) * 0.9, 1.2 + t * 1.6, c.z + Math.cos(c.yaw) * 0.9,
+                           camYaw, t * 2);
+                }
     }
 
+    /** A flat diamond that always faces the camera. */
     private static Mesh coinMesh() {
         Mesh m = new Mesh();
-        int n = 8;
-        for (int i = 0; i < n; i++) {
-            double a = 2 * Math.PI * i / n, b = 2 * Math.PI * (i + 1) / n;
-            for (double d : new double[] {-0.12, 0.12})
-                m.tri(Mesh.p(0, 0, d), Mesh.p(0.7 * Math.cos(a), 0.7 * Math.sin(a), d),
-                      Mesh.p(0.7 * Math.cos(b), 0.7 * Math.sin(b), d), i % 2 == 0 ? 0xffd21f : 0xffb000);
-        }
+        m.quad(Mesh.p(0, 0.9, 0), Mesh.p(0.6, 0, 0), Mesh.p(0, -0.9, 0), Mesh.p(-0.6, 0, 0), 0xffd21f);
+        return m;
+    }
+
+    private static Mesh smokeMesh() {
+        Mesh m = new Mesh();
+        m.quad(Mesh.p(0, 0.22, 0), Mesh.p(0.22, 0, 0), Mesh.p(0, -0.22, 0), Mesh.p(-0.22, 0, 0), 0x8a8a8a);
         return m;
     }
 
@@ -251,9 +268,9 @@ public final class Main extends JPanel {
         bar(g, "Grip", v.grip / 2.6, 440);
         String action = owned ? "ENTER  -  RACE" : "ENTER  -  BUY for " + v.price + " coins";
         text(g, messageTime > 0 ? message : action, W / 2, 478, 24, owned ? Color.WHITE : GOLD, true);
-        double best = save.best[track.id];
-        text(g, "Track: " + Track.NAMES[track.id] + (best > 0 ? "   (best " + time(best) + ")" : ""), W / 2, 504, 18, Color.WHITE, true);
-        text(g, "LEFT/RIGHT vehicle    UP/DOWN track    M mute", W / 2, 528, 14, SOFT, true);
+        double best = save.best[track.id][save.lapIndex()];
+        text(g, "Track: " + Track.NAMES[track.id] + "   Laps: " + save.laps + (best > 0 ? "   (best " + time(best) + ")" : ""), W / 2, 504, 18, Color.WHITE, true);
+        text(g, "LEFT/RIGHT vehicle    UP/DOWN track    L laps    M mute" + (v.bike ? "    SPACE wheelie" : ""), W / 2, 528, 14, SOFT, true);
     }
 
     private void bar(Graphics2D g, String label, double value, int y) {
@@ -267,15 +284,13 @@ public final class Main extends JPanel {
     private void raceHud(Graphics2D g) {
         Race.Car p = race.player;
         text(g, place(p.place) + " / " + race.cars.size(), 24, 48, 36, Color.WHITE, false);
-        text(g, "Lap " + Math.max(1, p.lap) + " / " + Race.LAPS, 24, 76, 20, Color.WHITE, false);
+        text(g, "Lap " + Math.max(1, p.lap) + " / " + race.laps, 24, 76, 20, Color.WHITE, false);
         text(g, time(race.time), W / 2, 36, 22, Color.WHITE, true);
         text(g, "Coins " + race.coins, W - 160, 40, 24, GOLD, false);
         text(g, (int) (Math.abs(p.speed) * 3.6) + " km/h", W - 180, H - 46, 32, Color.WHITE, false);
-        g.setColor(new Color(0, 0, 0, 120));
-        g.fillRoundRect(W - 180, H - 32, 150, 12, 8, 8);
-        g.setColor(new Color(0x00d9ff));
-        g.fillRoundRect(W - 180, H - 32, (int) (150 * race.nitro), 12, 8, 8);
-        text(g, "NITRO (SPACE)", W - 180, H - 5, 11, SOFT, false);
+        if (p.damage > 0.005)
+            text(g, "Damage " + Math.round(p.damage * 100) + "%", 24, 100, 18, new Color(0xff8a5c), false);
+        if (p.v.bike) text(g, "SPACE = WHEELIE", W - 180, H - 20, 11, SOFT, false);
         // minimap
         double s = 0.2;
         int mx = 92, my = H - 92;
